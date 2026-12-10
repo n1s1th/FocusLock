@@ -127,7 +127,11 @@ fun RoutineEditorDialog(
                 Spacer(modifier = Modifier.height(14.dp))
 
                 // Active Days Selector Chips
-                Text("Repeat on days:", color = TextSecondary, fontSize = 13.sp)
+                Text(
+                    if (activeDaysMask == 0) "Repeat on days (Once):" else "Repeat on days:",
+                    color = TextSecondary,
+                    fontSize = 13.sp
+                )
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),

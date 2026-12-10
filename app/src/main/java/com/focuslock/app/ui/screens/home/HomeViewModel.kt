@@ -5,12 +5,16 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.focuslock.app.FocusLockApp
 import com.focuslock.app.data.database.entities.BagEntity
+import com.focuslock.app.data.database.entities.RoutineEntity
 import com.focuslock.app.service.FocusLockService
+import com.focuslock.app.service.RoutineScheduler
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -36,6 +40,23 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setSelectedBagIndex(index: Int) {
         _selectedBagIndex.value = index
+    }
+
+    fun scheduleQuickLock(hour: Int, minute: Int, durationMinutes: Int, repeatDaily: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val selectedBagId = app.preferences.getSelectedBagId()
+            val routine = RoutineEntity(
+                name = if (repeatDaily) "Daily Lock" else "Scheduled Lock",
+                targetBagId = selectedBagId,
+                startHour = hour,
+                startMinute = minute,
+                durationMinutes = durationMinutes,
+                activeDaysMask = if (repeatDaily) 127 else 0,
+                isEnabled = true
+            )
+            val newId = app.database.routineDao().insertRoutine(routine)
+            RoutineScheduler(app).scheduleRoutine(routine.copy(id = newId))
+        }
     }
 
     fun startFocusSession(bag: BagEntity? = null) {

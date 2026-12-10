@@ -2,7 +2,13 @@ package com.focuslock.app.ui.screens.home
 
 import android.content.Intent
 import android.provider.Settings
+import java.util.Calendar
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.background
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -192,72 +198,145 @@ fun HomeScreen(
                 .weight(1f),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Left Column: 2x2 Preset Cards
+            // Left Column: Swipeable 2x2 Preset Cards <-> Quick Schedule Lock
+            val presetPagerState = rememberPagerState(pageCount = { 2 })
+            var scheduleTimeOfDayMinutes by remember {
+                val now = Calendar.getInstance()
+                mutableIntStateOf(now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE))
+            }
+            var scheduledFeedback by remember { mutableStateOf(false) }
+
+            LaunchedEffect(presetPagerState.currentPage) {
+                if (presetPagerState.currentPage == 1) {
+                    val now = Calendar.getInstance()
+                    scheduleTimeOfDayMinutes = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
+                    scheduledFeedback = false
+                }
+            }
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight(),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Row 1: "15 Minutes" & "45 Minutes"
-                Row(
+                HorizontalPager(
+                    state = presetPagerState,
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    PresetCard(
-                        value = "15",
-                        label = "Minutes",
-                        isSelected = selectedMinutes == 15,
-                        onClick = { viewModel.setMinutes(15) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxSize()
-                    )
-                    PresetCard(
-                        value = "45",
-                        label = "Minutes",
-                        isSelected = selectedMinutes == 45,
-                        onClick = { viewModel.setMinutes(45) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxSize()
-                    )
+                    pageSpacing = 10.dp
+                ) { page ->
+                    if (page == 0) {
+                        Column(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            // Row 1: "15 Minutes" & "45 Minutes"
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                PresetCard(
+                                    value = "15",
+                                    label = "Minutes",
+                                    isSelected = selectedMinutes == 15,
+                                    onClick = { viewModel.setMinutes(15) },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxSize()
+                                )
+                                PresetCard(
+                                    value = "45",
+                                    label = "Minutes",
+                                    isSelected = selectedMinutes == 45,
+                                    onClick = { viewModel.setMinutes(45) },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxSize()
+                                )
+                            }
+
+                            // Row 2: "3 Hours" & "12 Hours"
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                PresetCard(
+                                    value = "3",
+                                    label = "Hours",
+                                    isSelected = selectedMinutes == 180,
+                                    onClick = { viewModel.setMinutes(180) },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxSize()
+                                )
+                                PresetCard(
+                                    value = "12",
+                                    label = "Hours",
+                                    isSelected = selectedMinutes == 720,
+                                    onClick = { viewModel.setMinutes(720) },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxSize()
+                                )
+                            }
+                        }
+                    } else {
+                        QuickScheduleCard(
+                            scheduleTimeOfDayMinutes = scheduleTimeOfDayMinutes,
+                            selectedMinutes = selectedMinutes,
+                            scheduledFeedback = scheduledFeedback,
+                            onSchedule = {
+                                val h = scheduleTimeOfDayMinutes / 60
+                                val m = scheduleTimeOfDayMinutes % 60
+                                viewModel.scheduleQuickLock(h, m, selectedMinutes, repeatDaily = false)
+                                scheduledFeedback = true
+                            },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
                 }
 
-                // Row 2: "3 Hours" & "12 Hours"
+                // 2-dot page indicator
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    PresetCard(
-                        value = "3",
-                        label = "Hours",
-                        isSelected = selectedMinutes == 180,
-                        onClick = { viewModel.setMinutes(180) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxSize()
-                    )
-                    PresetCard(
-                        value = "12",
-                        label = "Hours",
-                        isSelected = selectedMinutes == 720,
-                        onClick = { viewModel.setMinutes(720) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxSize()
-                    )
+                    repeat(2) { index ->
+                        val isCurrent = presetPagerState.currentPage == index
+                        Box(
+                            modifier = Modifier
+                                .padding(horizontal = 3.dp)
+                                .size(if (isCurrent) 6.dp else 5.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (isCurrent) AccentOrange
+                                    else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.25f)
+                                )
+                        )
+                    }
                 }
             }
 
-            // Right Column: Vertical Time Ruler Picker & Chevrons (matches presets height)
+            // Right Column: Vertical Time Ruler Picker (Duration on Page 0, Start Time on Page 1)
+            val isSchedulePage = presetPagerState.currentPage == 1
             VerticalRulerPicker(
-                selectedMinutes = selectedMinutes,
-                onMinutesChanged = { viewModel.setMinutes(it) },
+                selectedMinutes = if (isSchedulePage) scheduleTimeOfDayMinutes else selectedMinutes,
+                onMinutesChanged = { newValue ->
+                    if (isSchedulePage) {
+                        scheduleTimeOfDayMinutes = newValue
+                        scheduledFeedback = false
+                    } else {
+                        viewModel.setMinutes(newValue)
+                    }
+                },
+                minMinutes = if (isSchedulePage) 0 else 1,
+                maxMinutes = if (isSchedulePage) 1439 else 720,
                 modifier = Modifier.fillMaxHeight()
             )
         }
@@ -314,6 +393,134 @@ fun PresetCard(
                 fontSize = 12.sp,
                 color = if (isSelected) SurfaceBright.copy(alpha = 0.7f) else SecondaryGray
             )
+        }
+    }
+}
+
+@Composable
+fun QuickScheduleCard(
+    selectedMinutes: Int,
+    onSchedule: (hour: Int, minute: Int, repeatDaily: Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val isDark = isSystemInDarkTheme()
+    val cardBg = if (isDark) Color(0xFF2C2C2E) else Color(0xFFE5E5EA)
+    val textPrimary = if (isDark) Color(0xFFF2F2F7) else Color(0xFF1C1C1E)
+    val textMuted = if (isDark) Color(0xFF8E8E93) else Color(0xFF636366)
+
+    var scheduleHour by remember { mutableIntStateOf(14) }
+    var scheduleMinute by remember { mutableIntStateOf(0) }
+    var repeatDaily by remember { mutableStateOf(false) }
+    var scheduledFeedback by remember { mutableStateOf(false) }
+
+    val amPm = if (scheduleHour < 12) "AM" else "PM"
+    val displayHour = when {
+        scheduleHour == 0 -> 12
+        scheduleHour > 12 -> scheduleHour - 12
+        else -> scheduleHour
+    }
+    val timeText = String.format("%02d:%02d %s", displayHour, scheduleMinute, amPm)
+
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(22.dp))
+            .background(cardBg)
+            .padding(14.dp)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.SpaceBetween,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = "SCHEDULE LOCK",
+                color = textMuted,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.sp
+            )
+
+            // Tappable Time Display
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable {
+                        TimePickerDialog(
+                            context,
+                            { _, h, m ->
+                                scheduleHour = h
+                                scheduleMinute = m
+                                scheduledFeedback = false
+                            },
+                            scheduleHour,
+                            scheduleMinute,
+                            false
+                        ).show()
+                    }
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+                Text(
+                    text = timeText,
+                    color = textPrimary,
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "Tap to set time · ${selectedMinutes}m",
+                    color = textMuted,
+                    fontSize = 11.sp
+                )
+            }
+
+            // Once / Daily Toggle
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                listOf(false to "Once", true to "Daily").forEach { (isDaily, label) ->
+                    val selected = repeatDaily == isDaily
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(if (selected) AccentOrange else textMuted.copy(alpha = 0.15f))
+                            .clickable {
+                                repeatDaily = isDaily
+                                scheduledFeedback = false
+                            }
+                            .padding(horizontal = 14.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (selected) Color.White else textPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+
+            // Schedule Lock Button
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(AccentOrange)
+                    .clickable {
+                        onSchedule(scheduleHour, scheduleMinute, repeatDaily)
+                        scheduledFeedback = true
+                    }
+                    .padding(vertical = 10.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = if (scheduledFeedback) "Scheduled for $timeText" else "Schedule Lock",
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
         }
     }
 }
