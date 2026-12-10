@@ -15,7 +15,7 @@ class LockWatchdogReceiver : BroadcastReceiver() {
         if (context == null) return
         val app = FocusLockApp.instance
 
-        if (app.preferences.hasStoredSession()) {
+        if (app.preferences.isSessionActive()) {
             Log.d("LockWatchdog", "Active focus session detected! Reviving FocusLockService...")
             FocusLockService.startService(context)
         }
