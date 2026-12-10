@@ -396,6 +396,91 @@ fun RoutinesScreen(
                 }
             }
         }
+        // QUICK SCHEDULES (One-time locks created from Home swipe card)
+        val quickSchedules = routines.filter { it.id > 3L || it.activeDaysMask == 0 }
+        if (quickSchedules.isNotEmpty()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "QUICK SCHEDULES",
+                    color = SecondaryGray,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp,
+                    modifier = Modifier.padding(start = 4.dp)
+                )
+                quickSchedules.forEach { qs ->
+                    val qsAmPm = if (qs.startHour < 12) "AM" else "PM"
+                    val qsDisplayHour = when {
+                        qs.startHour == 0 -> 12
+                        qs.startHour > 12 -> qs.startHour - 12
+                        else -> qs.startHour
+                    }
+                    val qsTime = String.format(Locale.US, "%02d:%02d %s", qsDisplayHour, qs.startMinute, qsAmPm)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(SurfaceBright)
+                            .border(1.dp, OutlineSubtle, RoundedCornerShape(16.dp))
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(
+                                text = qsTime,
+                                color = CharcoalPrimary,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "${qs.durationMinutes}m · One-time",
+                                color = SecondaryGray,
+                                fontSize = 11.sp
+                            )
+                        }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(if (qs.isEnabled) AccentOrange else SurfaceVariant)
+                                    .clickable { viewModel.toggleRoutine(qs) }
+                                    .padding(horizontal = 12.dp, vertical = 5.dp)
+                            ) {
+                                Text(
+                                    text = if (qs.isEnabled) "ON" else "OFF",
+                                    color = if (qs.isEnabled) Color.White else SecondaryGray,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(SurfaceVariant)
+                                    .clickable { viewModel.deleteRoutine(qs) }
+                                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                            ) {
+                                Text(
+                                    text = "✕",
+                                    color = SecondaryGray,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

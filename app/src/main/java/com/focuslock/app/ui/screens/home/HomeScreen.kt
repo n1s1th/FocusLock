@@ -399,20 +399,19 @@ fun PresetCard(
 
 @Composable
 fun QuickScheduleCard(
+    scheduleTimeOfDayMinutes: Int,
     selectedMinutes: Int,
-    onSchedule: (hour: Int, minute: Int, repeatDaily: Boolean) -> Unit,
+    scheduledFeedback: Boolean,
+    onSchedule: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
     val isDark = isSystemInDarkTheme()
     val cardBg = if (isDark) Color(0xFF2C2C2E) else Color(0xFFE5E5EA)
     val textPrimary = if (isDark) Color(0xFFF2F2F7) else Color(0xFF1C1C1E)
     val textMuted = if (isDark) Color(0xFF8E8E93) else Color(0xFF636366)
 
-    var scheduleHour by remember { mutableIntStateOf(14) }
-    var scheduleMinute by remember { mutableIntStateOf(0) }
-    var repeatDaily by remember { mutableStateOf(false) }
-    var scheduledFeedback by remember { mutableStateOf(false) }
+    val scheduleHour = (scheduleTimeOfDayMinutes / 60) % 24
+    val scheduleMinute = scheduleTimeOfDayMinutes % 60
 
     val amPm = if (scheduleHour < 12) "AM" else "PM"
     val displayHour = when {
@@ -434,71 +433,30 @@ fun QuickScheduleCard(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = "SCHEDULE LOCK",
+                text = "ONE-TIME LOCK",
                 color = textMuted,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 1.sp
             )
 
-            // Tappable Time Display
+            // Clock Display (controlled by right vertical bar)
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(14.dp))
-                    .clickable {
-                        TimePickerDialog(
-                            context,
-                            { _, h, m ->
-                                scheduleHour = h
-                                scheduleMinute = m
-                                scheduledFeedback = false
-                            },
-                            scheduleHour,
-                            scheduleMinute,
-                            false
-                        ).show()
-                    }
-                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
             ) {
                 Text(
                     text = timeText,
                     color = textPrimary,
-                    fontSize = 26.sp,
+                    fontSize = 28.sp,
                     fontWeight = FontWeight.Bold
                 )
+                Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "Tap to set time · ${selectedMinutes}m",
+                    text = "Scroll right bar · ${selectedMinutes}m",
                     color = textMuted,
                     fontSize = 11.sp
                 )
-            }
-
-            // Once / Daily Toggle
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                listOf(false to "Once", true to "Daily").forEach { (isDaily, label) ->
-                    val selected = repeatDaily == isDaily
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(if (selected) AccentOrange else textMuted.copy(alpha = 0.15f))
-                            .clickable {
-                                repeatDaily = isDaily
-                                scheduledFeedback = false
-                            }
-                            .padding(horizontal = 14.dp, vertical = 6.dp)
-                    ) {
-                        Text(
-                            text = label,
-                            color = if (selected) Color.White else textPrimary,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
             }
 
             // Schedule Lock Button
@@ -507,15 +465,12 @@ fun QuickScheduleCard(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
                     .background(AccentOrange)
-                    .clickable {
-                        onSchedule(scheduleHour, scheduleMinute, repeatDaily)
-                        scheduledFeedback = true
-                    }
-                    .padding(vertical = 10.dp),
+                    .clickable { onSchedule() }
+                    .padding(vertical = 11.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = if (scheduledFeedback) "Scheduled for $timeText" else "Schedule Lock",
+                    text = if (scheduledFeedback) "Scheduled · $timeText" else "Schedule Lock",
                     color = Color.White,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold
