@@ -95,13 +95,24 @@ fun AppFeatureBlockScreen(
 
         Spacer(modifier = Modifier.height(24.dp))
 
-        FeatureToggleRow("Block Reels/Shorts", blockReels) { blockReels = it }
-        Spacer(modifier = Modifier.height(12.dp))
-        FeatureToggleRow("Block Stories", blockStories) { blockStories = it }
-        Spacer(modifier = Modifier.height(12.dp))
-        FeatureToggleRow("Block Marketplace", blockMarketplace) { blockMarketplace = it }
-        Spacer(modifier = Modifier.height(12.dp))
-        FeatureToggleRow("Block Gaming", blockGaming) { blockGaming = it }
+        val pkg = appEntity.packageName
+        val reelsLabel = when (pkg) {
+            "com.google.android.youtube" -> "Block Shorts"
+            "com.zhiliaoapp.musically", "com.ss.android.ugc.trill" -> "Block TikTok"
+            else -> "Block Reels"
+        }
+        FeatureToggleRow(reelsLabel, blockReels) { blockReels = it }
+
+        if (pkg == "com.instagram.android") {
+            Spacer(modifier = Modifier.height(12.dp))
+            FeatureToggleRow("Block Stories", blockStories) { blockStories = it }
+        }
+        if (pkg == "com.facebook.katana") {
+            Spacer(modifier = Modifier.height(12.dp))
+            FeatureToggleRow("Block Marketplace", blockMarketplace) { blockMarketplace = it }
+            Spacer(modifier = Modifier.height(12.dp))
+            FeatureToggleRow("Block Gaming", blockGaming) { blockGaming = it }
+        }
 
         Spacer(modifier = Modifier.weight(1f))
 

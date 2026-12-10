@@ -23,6 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
+import com.focuslock.app.FocusLockApp
 import com.focuslock.app.ui.theme.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -42,13 +43,22 @@ fun ReelBlockDashboardScreen(
     val context = LocalContext.current
     var appUsageList by remember { mutableStateOf<List<AppUsageInfo>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
+    val savedConfigs by FocusLockApp.instance.database.reelBlockAppDao()
+        .getAllReelBlockApps()
+        .collectAsState(initial = emptyList())
+    val activePackages = remember(savedConfigs) {
+        savedConfigs
+            .filter { it.blockReels || it.blockStories || it.blockMarketplace || it.blockGaming }
+            .map { it.packageName }
+            .toSet()
+    }
 
     val targetPackages = setOf(
         "com.instagram.android",
         "com.facebook.katana",
         "com.google.android.youtube",
         "com.zhiliaoapp.musically", // TikTok
-        "com.twitter.android"       // X
+        "com.ss.android.ugc.trill"  // TikTok Global
     )
 
     LaunchedEffect(Unit) {
@@ -124,7 +134,11 @@ fun ReelBlockDashboardScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(appUsageList) { app ->
-                    AppUsageRow(app = app, onClick = { onAppClick(app.packageName) })
+                    AppUsageRow(
+                        app = app,
+                        isActive = activePackages.contains(app.packageName),
+                        onClick = { onAppClick(app.packageName) }
+                    )
                 }
             }
         }
@@ -132,7 +146,7 @@ fun ReelBlockDashboardScreen(
 }
 
 @Composable
-fun AppUsageRow(app: AppUsageInfo, onClick: () -> Unit) {
+fun AppUsageRow(app: AppUsageInfo, isActive: Boolean, onClick: () -> Unit) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -141,7 +155,9 @@ fun AppUsageRow(app: AppUsageInfo, onClick: () -> Unit) {
         colors = CardDefaults.cardColors(containerColor = SurfaceBright)
     ) {
         Row(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (app.icon != null) {
@@ -156,7 +172,7 @@ fun AppUsageRow(app: AppUsageInfo, onClick: () -> Unit) {
                 Box(modifier = Modifier.size(48.dp).background(SurfaceVariant, RoundedCornerShape(12.dp)))
             }
             Spacer(modifier = Modifier.width(16.dp))
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = app.appName,
                     fontFamily = GoogleSans,
@@ -171,6 +187,21 @@ fun AppUsageRow(app: AppUsageInfo, onClick: () -> Unit) {
                     fontSize = 12.sp,
                     color = SecondaryGray
                 )
+            }
+            if (isActive) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(AccentOrange)
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = "ACTIVE",
+                        color = androidx.compose.ui.graphics.Color.White,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
         }
     }

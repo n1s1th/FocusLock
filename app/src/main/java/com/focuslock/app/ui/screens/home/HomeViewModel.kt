@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -33,6 +34,12 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     // Live parachute count (from preferences StateFlow)
     val parachuteCount: StateFlow<Int> = app.preferences.parachutesStateFlow
+
+    // Active one-time quick schedules only
+    val activeQuickSchedules: StateFlow<List<RoutineEntity>> = app.database.routineDao()
+        .getAllRoutinesFlow()
+        .map { list -> list.filter { it.isEnabled && (it.id > 3L || it.activeDaysMask == 0) } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     fun setMinutes(minutes: Int) {
         _selectedMinutes.value = minutes
@@ -56,6 +63,13 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             )
             val newId = app.database.routineDao().insertRoutine(routine)
             RoutineScheduler(app).scheduleRoutine(routine.copy(id = newId))
+        }
+    }
+
+    fun cancelQuickSchedule(routine: RoutineEntity) {
+        viewModelScope.launch(Dispatchers.IO) {
+            RoutineScheduler(app).cancelRoutine(routine.id)
+            app.database.routineDao().deleteRoutine(routine)
         }
     }
 

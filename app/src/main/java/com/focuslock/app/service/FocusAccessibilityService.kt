@@ -26,6 +26,8 @@ class FocusAccessibilityService : AccessibilityService() {
 
     // Cache for app configuration to prevent constant database I/O on accessibility events
     private var reelBlockConfigCache: Map<String, com.focuslock.app.data.database.entities.ReelBlockAppEntity> = emptyMap()
+    private var lastFeatureInspectionTime: Long = 0L
+    private var lastFeatureBlockTime: Long = 0L
 
     // Essential system packages that must never be blocked (emergency calls, input methods, system UI/permissions)
     private val systemEssentialPackages = setOf(
@@ -236,11 +238,6 @@ class FocusAccessibilityService : AccessibilityService() {
         if (event == null) return
 
         val app = FocusLockApp.instance
-        if (!app.preferences.isSessionActive()) {
-            return
-        }
-
-        // Only enforce distraction blocking on real window state / window hierarchy changes
         val eventType = event.eventType
         if (eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
             eventType != AccessibilityEvent.TYPE_WINDOWS_CHANGED &&
@@ -249,6 +246,13 @@ class FocusAccessibilityService : AccessibilityService() {
         }
 
         val packageName = event.packageName?.toString() ?: return
+
+        if (!app.preferences.isSessionActive()) {
+            // Standalone 24/7 Feature Blocker (Reels, Shorts, Stories, etc.)
+            enforceFeatureBlocker(packageName)
+            return
+        }
+
         val className = event.className?.toString() ?: ""
 
         // 0. If display was turned off within last 2.5s, ignore lock transitions
@@ -327,16 +331,37 @@ class FocusAccessibilityService : AccessibilityService() {
         }
 
         // Feature Blocker (Reels, Stories, etc.) for allowed apps
-        val appConfig = reelBlockConfigCache[packageName]
-        if (appConfig != null) {
-            val rootNode = rootInActiveWindow
-            if (rootNode != null) {
-                if (detectBlockedFeaturesInNode(rootNode, packageName, appConfig)) {
-                    Log.d("FocusA11y", "Blocked feature detected in: $packageName")
-                    performGlobalAction(GLOBAL_ACTION_HOME)
-                }
-                rootNode.recycle()
+        enforceFeatureBlocker(packageName)
+    }
+
+    private fun enforceFeatureBlocker(packageName: String) {
+        val appConfig = reelBlockConfigCache[packageName] ?: return
+        if (!appConfig.blockReels && !appConfig.blockStories && !appConfig.blockMarketplace && !appConfig.blockGaming) {
+            return
+        }
+
+        val now = SystemClock.uptimeMillis()
+        if (now - lastFeatureBlockTime < 800L) return
+        if (now - lastFeatureInspectionTime < 350L) return
+        lastFeatureInspectionTime = now
+
+        // Full-app short-form blockers (TikTok)
+        if (appConfig.blockReels && (packageName == "com.zhiliaoapp.musically" || packageName == "com.ss.android.ugc.trill")) {
+            lastFeatureBlockTime = now
+            Log.d("FocusA11y", "Blocked short-form app: $packageName")
+            performGlobalAction(GLOBAL_ACTION_HOME)
+            return
+        }
+
+        val rootNode = rootInActiveWindow ?: return
+        try {
+            if (detectBlockedFeaturesInNode(rootNode, packageName, appConfig)) {
+                lastFeatureBlockTime = now
+                Log.d("FocusA11y", "Blocked feature detected in: $packageName - navigating back")
+                performGlobalAction(GLOBAL_ACTION_BACK)
             }
+        } finally {
+            rootNode.recycle()
         }
     }
 
@@ -351,27 +376,51 @@ class FocusAccessibilityService : AccessibilityService() {
         val contentDesc = node.contentDescription?.toString() ?: ""
 
         if (appConfig.blockReels) {
-            if (packageName == "com.instagram.android") {
-                if (viewId == "com.instagram.android:id/clips_video_container" ||
-                    viewId == "com.instagram.android:id/reels_viewer_root" ||
-                    contentDesc.equals("Reels", ignoreCase = true)) {
-                    return true
+            when (packageName) {
+                "com.instagram.android" -> {
+                    if (viewId == "com.instagram.android:id/clips_video_container" ||
+                        viewId == "com.instagram.android:id/reels_viewer_root" ||
+                        viewId == "com.instagram.android:id/clips_viewer_view_pager" ||
+                        (node.isSelected && contentDesc.equals("Reels", ignoreCase = true))) {
+                        return true
+                    }
                 }
-            } else if (packageName == "com.google.android.youtube") {
-                if (viewId == "com.google.android.youtube:id/reel_player_view" ||
-                    viewId == "com.google.android.youtube:id/reel_recycler" ||
-                    contentDesc.equals("Shorts", ignoreCase = true)) {
-                    return true
+                "com.google.android.youtube" -> {
+                    if (viewId == "com.google.android.youtube:id/reel_player_view" ||
+                        viewId == "com.google.android.youtube:id/reel_recycler" ||
+                        viewId == "com.google.android.youtube:id/reel_watch_fragment_root" ||
+                        viewId == "com.google.android.youtube:id/shorts_player_view" ||
+                        (node.isSelected && contentDesc.equals("Shorts", ignoreCase = true))) {
+                        return true
+                    }
                 }
-            } else if (packageName == "com.zhiliaoapp.musically") {
+                "com.facebook.katana" -> {
+                    if (viewId.contains("reels_viewer", ignoreCase = true) ||
+                        viewId.contains("fb_shorts", ignoreCase = true) ||
+                        (node.isSelected && contentDesc.equals("Reels", ignoreCase = true))) {
+                        return true
+                    }
+                }
+            }
+        }
+
+        if (appConfig.blockStories && packageName == "com.instagram.android") {
+            if (viewId == "com.instagram.android:id/reel_viewer_root" ||
+                viewId == "com.instagram.android:id/story_viewer_container") {
                 return true
             }
         }
 
-        if (appConfig.blockStories) {
-             if (packageName == "com.instagram.android" && contentDesc.contains("story", ignoreCase = true)) {
-                 return true
-             }
+        if (appConfig.blockMarketplace && packageName == "com.facebook.katana") {
+            if (node.isSelected && contentDesc.contains("Marketplace", ignoreCase = true)) {
+                return true
+            }
+        }
+
+        if (appConfig.blockGaming && packageName == "com.facebook.katana") {
+            if (node.isSelected && contentDesc.contains("Gaming", ignoreCase = true)) {
+                return true
+            }
         }
 
         for (i in 0 until node.childCount) {

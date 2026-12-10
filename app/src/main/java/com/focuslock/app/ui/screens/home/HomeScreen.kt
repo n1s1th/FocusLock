@@ -59,6 +59,7 @@ import com.focuslock.app.ui.screens.reels.ReelBlockDashboardScreen
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.focuslock.app.data.database.entities.RoutineEntity
 import com.focuslock.app.ui.screens.home.components.SlideToStart
 import com.focuslock.app.ui.screens.home.components.TopHeaderBar
 import com.focuslock.app.ui.screens.home.components.VerticalRulerPicker
@@ -83,6 +84,7 @@ fun HomeScreen(
     val selectedMinutes by viewModel.selectedMinutes.collectAsState()
     val isSessionActive by viewModel.isSessionActive.collectAsState()
     val parachuteCount by viewModel.parachuteCount.collectAsState()
+    val activeQuickSchedules by viewModel.activeQuickSchedules.collectAsState()
 
     val isAccessibilityOn = FocusAccessibilityService.isServiceRunning
     var isReelMode by remember { mutableStateOf(false) }
@@ -290,12 +292,14 @@ fun HomeScreen(
                             scheduleTimeOfDayMinutes = scheduleTimeOfDayMinutes,
                             selectedMinutes = selectedMinutes,
                             scheduledFeedback = scheduledFeedback,
+                            activeSchedules = activeQuickSchedules,
                             onSchedule = {
                                 val h = scheduleTimeOfDayMinutes / 60
                                 val m = scheduleTimeOfDayMinutes % 60
                                 viewModel.scheduleQuickLock(h, m, selectedMinutes, repeatDaily = false)
                                 scheduledFeedback = true
                             },
+                            onCancelSchedule = { viewModel.cancelQuickSchedule(it) },
                             modifier = Modifier.fillMaxSize()
                         )
                     }
@@ -402,11 +406,14 @@ fun QuickScheduleCard(
     scheduleTimeOfDayMinutes: Int,
     selectedMinutes: Int,
     scheduledFeedback: Boolean,
+    activeSchedules: List<RoutineEntity>,
     onSchedule: () -> Unit,
+    onCancelSchedule: (RoutineEntity) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val isDark = isSystemInDarkTheme()
     val cardBg = if (isDark) Color(0xFF2C2C2E) else Color(0xFFE5E5EA)
+    val pillBg = if (isDark) Color(0xFF1C1C1E) else Color(0xFFFFFFFF)
     val textPrimary = if (isDark) Color(0xFFF2F2F7) else Color(0xFF1C1C1E)
     val textMuted = if (isDark) Color(0xFF8E8E93) else Color(0xFF636366)
 
@@ -420,6 +427,9 @@ fun QuickScheduleCard(
         else -> scheduleHour
     }
     val timeText = String.format("%02d:%02d %s", displayHour, scheduleMinute, amPm)
+
+    var visibleIndex by remember { mutableIntStateOf(0) }
+    val safeIndex = if (activeSchedules.isEmpty()) 0 else visibleIndex.coerceIn(0, activeSchedules.lastIndex)
 
     Box(
         modifier = modifier
@@ -443,7 +453,7 @@ fun QuickScheduleCard(
             // Clock Display (controlled by right vertical bar)
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
             ) {
                 Text(
                     text = timeText,
@@ -451,12 +461,72 @@ fun QuickScheduleCard(
                     fontSize = 28.sp,
                     fontWeight = FontWeight.Bold
                 )
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = "Scroll right bar · ${selectedMinutes}m",
                     color = textMuted,
                     fontSize = 11.sp
                 )
+            }
+
+            // Active Quick Schedule (shows one at a time, tap to cycle if >1)
+            if (activeSchedules.isNotEmpty()) {
+                val active = activeSchedules[safeIndex]
+                val aAmPm = if (active.startHour < 12) "AM" else "PM"
+                val aHour = when {
+                    active.startHour == 0 -> 12
+                    active.startHour > 12 -> active.startHour - 12
+                    else -> active.startHour
+                }
+                val aTime = String.format("%02d:%02d %s", aHour, active.startMinute, aAmPm)
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(pillBg)
+                        .clickable(enabled = activeSchedules.size > 1) {
+                            visibleIndex = (safeIndex + 1) % activeSchedules.size
+                        }
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(AccentOrange)
+                        )
+                        Text(
+                            text = "$aTime · ${active.durationMinutes}m",
+                            color = textPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        if (activeSchedules.size > 1) {
+                            Text(
+                                text = "${safeIndex + 1}/${activeSchedules.size}",
+                                color = textMuted,
+                                fontSize = 10.sp
+                            )
+                        }
+                    }
+                    Text(
+                        text = "✕",
+                        color = textMuted,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable { onCancelSchedule(active) }
+                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                    )
+                }
             }
 
             // Schedule Lock Button
