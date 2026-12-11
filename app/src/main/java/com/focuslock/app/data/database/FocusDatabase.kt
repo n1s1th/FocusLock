@@ -60,6 +60,7 @@ abstract class FocusDatabase : RoomDatabase() {
                     "focus_lock_db"
                 )
                     .addMigrations(MIGRATION_1_2)
+                    .fallbackToDestructiveMigrationOnDowngrade()
                     .addCallback(FocusDatabaseCallback(scope))
                     .build()
                 INSTANCE = instance
@@ -72,6 +73,15 @@ abstract class FocusDatabase : RoomDatabase() {
         ) : RoomDatabase.Callback() {
             override fun onCreate(db: SupportSQLiteDatabase) {
                 super.onCreate(db)
+                INSTANCE?.let { database ->
+                    scope.launch(Dispatchers.IO) {
+                        populateInitialData(database.bagDao())
+                    }
+                }
+            }
+
+            override fun onDestructiveMigration(db: SupportSQLiteDatabase) {
+                super.onDestructiveMigration(db)
                 INSTANCE?.let { database ->
                     scope.launch(Dispatchers.IO) {
                         populateInitialData(database.bagDao())
